@@ -1,0 +1,8 @@
+# htaccess dedicado para el deploy de este backend laravel
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Redirige cualquier petición que no apunte a la carpeta public
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
