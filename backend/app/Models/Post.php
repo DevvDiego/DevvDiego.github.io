@@ -11,9 +11,8 @@ use Illuminate\Database\Eloquent\Model;
     'slug',
     'technology',
     'date',
-    'read_time_estimation',
-    'author_name',
-    'author_degree',
+    'read_time',
+    'author',
     'summary',
     'content',
     'conclusion',
@@ -28,7 +27,7 @@ class Post extends Model
     {
         return [
             'date' => 'datetime',
-            'read_time_estimation' => 'integer',
+            'read_time' => 'integer',
             'content' => 'array',
             'tags' => 'array',
         ];
