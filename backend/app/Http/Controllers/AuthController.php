@@ -29,8 +29,12 @@ class AuthController extends Controller
 
         $user = User::query()->where('email', $request->email)->firstOrFail();
 
-        // Create sanctum token
-        $token = $user->createToken('auth_token')->plainTextToken;
+        // Create sanctum token w 12 hours expiration date
+        $token = $user->createToken(
+            'auth_token',
+            ['*'],
+            now()->addHours(12)
+        )->plainTextToken;
 
         return response()->json([
             'status' => 'success',
@@ -58,7 +62,11 @@ class AuthController extends Controller
         ]);
 
         // Generate sanctum token and retrieve it for the response
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $token = $user->createToken(
+            'auth_token',
+            ['*'],
+            now()->addHours(12)
+        )->plainTextToken;
 
         return response()->json([
             'status' => 'success',
