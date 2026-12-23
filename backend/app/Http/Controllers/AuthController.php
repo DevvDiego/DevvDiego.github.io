@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\TokenResource;
+use App\Http\Resources\UserResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\User;
@@ -28,20 +30,13 @@ class AuthController extends Controller
         }
 
         $user = User::query()->where('email', $request->email)->firstOrFail();
-
-        // Create sanctum token w 12 hours expiration date
-        $token = $user->createToken(
-            'auth_token',
-            ['*'],
-            now()->addHours(12)
-        )->plainTextToken;
+        $newToken = $user->createToken('auth_token', ['*'], now()->addHours(12));
 
         return response()->json([
             'status' => 'success',
             'message' => 'Login successfull',
-            'access_token' => $token,
-            'token_type' => 'Bearer',
-            'user' => $user
+            'token' => new TokenResource($newToken),
+            'user' => new UserResource($user),
         ]);
     }
 
@@ -61,20 +56,14 @@ class AuthController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
-        // Generate sanctum token and retrieve it for the response
-        $token = $user->createToken(
-            'auth_token',
-            ['*'],
-            now()->addHours(12)
-        )->plainTextToken;
+        $newToken = $user->createToken('auth_token', ['*'], now()->addHours(12));
 
         return response()->json([
             'status' => 'success',
             'message' => 'Usuario registrado exitosamente',
-            'access_token' => $token,
-            'token_type' => 'Bearer',
-            'user' => $user
-        ], 201); // HTTP 201 Created
+            'token' => new TokenResource($newToken),
+            'user' => new UserResource($user),
+        ], 201);
     }
 
 }
