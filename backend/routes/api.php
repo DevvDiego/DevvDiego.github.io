@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Resources\UserResource;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\PostController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
@@ -28,10 +30,28 @@ Route::post('/deploy-migrations', function (Request $request) {
 });
 
 Route::get('/user', function (Request $request) {
-    return $request->user();
+    $user = $request->user();
+    $token = $user?->currentAccessToken();
+
+    return response()->json([
+        'user' => new UserResource($user),
+        'expires_at' => $token?->expires_at?->timestamp,
+    ]);
 })->middleware('auth:sanctum');
 
 
 Route::post('/login', [AuthController::class, 'login']);
 
 Route::post('/register', [AuthController::class, 'register']);
+
+// lectura
+Route::get('/posts', [PostController::class, 'index']);
+Route::get('/posts/{post}', [PostController::class, 'show']);
+
+// escritura
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/posts', [PostController::class, 'store']);
+    Route::put('/posts/{post}', [PostController::class, 'update']);
+    Route::patch('/posts/{post}', [PostController::class, 'update']);
+    Route::delete('/posts/{post}', [PostController::class, 'destroy']);
+});
