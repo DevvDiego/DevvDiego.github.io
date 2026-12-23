@@ -30,6 +30,7 @@ class Post extends Model
             'read_time' => 'integer',
             'content' => 'array',
             'tags' => 'array',
+            'technology' => 'array'
         ];
     }
 
