@@ -110,25 +110,48 @@ export interface ClassProp {
 }
 
 
-type ContentTypes = "paragraph" | "subtitle" | "tip" | "code";
-
-export interface ContentBlock {
-    type: ContentTypes;
-    text: string,
-}
+export type ContentBlock =
+    | { type: "paragraph"; text: string }
+    | { type: "subtitle"; text: string }
+    | { type: "tip"; text: string };
 
 export interface Post {
-    title: string,
-    slug: string,
-    technology: string,
-    date: string | Date, 
-    read_time_estimation: number,
-    author_name: string, 
-    author_degree: string,
-    summary: string, 
-    content: ContentBlock[],
-    conclusion: string, 
-    tags: string
+    id: number;
+    title: string;
+    slug: string;
+    author: string;
+    summary: string | null;
+    content: ContentBlock[];
+    conclusion: string | null;
+    tags: string[];
+    date: string;
+    technology: string[];
+    read_time: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface PaginationLink {
+    url: string | null;
+    label: string;
+    page: number | null;
+    active: boolean;
+}
+
+export interface PaginatedResponse<T> {
+    current_page: number;
+    data: T[];
+    first_page_url: string;
+    from: number | null;
+    last_page: number;
+    last_page_url: string;
+    links: PaginationLink[];
+    next_page_url: string | null;
+    path: string;
+    per_page: number;
+    prev_page_url: string | null;
+    to: number | null;
+    total: number;
 }
 
 export type ManyPosts = Post[]

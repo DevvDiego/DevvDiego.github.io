@@ -1,28 +1,23 @@
 <script lang="ts">
+    import type { PaginatedResponse, Post } from "$lib/types";
     import Blob from "$lib/components/base/blob.svelte";
     /* import Button from "$lib/components/base/Button.svelte"; */
     import Project from "$lib/components/composed/Project.svelte";
     import { config } from "$lib/config"; 
     import { resolve } from "$app/paths";
-
-    import type { ManyPosts } from "$lib/types";
-    import { api } from '$lib/services/ApiService';
-    import { error } from "@sveltejs/kit";
+    import { api, ApiError } from "$lib/services/ApiService";
     import SkeletonBase from "$lib/components/base/SkeletonBase.svelte";
 
-    async function loadPosts(){
-        try {
+    async function loadPosts(): Promise<Post[]> {
+        const response = await api.get<PaginatedResponse<Post>>(`${config.API}/posts`, {
+            params: { per_page: 5 },
+        });
 
-            const response = await api.get(
-                `${config.API}/blog`
-            );
-
-            return response.data as ManyPosts;
-        
-        } catch (err) {
-            if(err instanceof Error){ throw err; }
-
+        if (!response.data) {
+            throw new ApiError(204, "La respuesta del API no incluyó datos de paginación");
         }
+
+        return response.data.data;
     }
 
     let postsPromise = loadPosts();
