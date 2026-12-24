@@ -1,43 +1,46 @@
 <script lang="ts">
-    /* import Badge from "./Badge.svelte"; */
-    import { base, resolve } from "$app/paths";
+    import { resolve } from "$app/paths";
     import type { Post, ClassProp } from "$lib/types";
 
-
     let {
-        /* imageSrc, imageAlt, */
-        slug, title, summary, date, read_time_estimation,
-        /* techs = [], */
-        class: klass
-    }: Post & ClassProp  = $props();
+        slug,
+        title,
+        summary,
+        date,
+        read_time,
+        class: klass = "",
+    }: Post & ClassProp = $props();
 
+    function formatDate(value: string): string {
+        const parsed = new Date(value);
+        if (Number.isNaN(parsed.getTime())) return value;
+
+        return parsed.toLocaleDateString("es-ES", {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+        });
+    }
 </script>
 
-<article class="bg-zinc-800 rounded-xl overflow-hidden border border-zinc-700">
-    
-    <!-- check later a image feature -->
-<!--     <div class="h-48 overflow-hidden">
-        <img src={imageSrc} alt={imageAlt} class="w-full h-full object-cover object-center">
-    </div> -->
-
+<article class="bg-zinc-800 rounded-xl overflow-hidden border border-zinc-700 {klass}">
     <div class="p-6">
-        <a href={ resolve("/blog/[slug]", {slug})}>
-
+        <a href={resolve("/blog/[slug]", { slug })}>
             <div class="flex items-center gap-2 text-sm text-zinc-400 mb-4">
-                <span>{date}</span>
+                <span>{formatDate(date)}</span>
                 <span>•</span>
-                <span>{read_time_estimation}</span>
+                <span>{read_time} min</span>
             </div>
 
             <h3 class="text-xl font-bold mb-2">
                 {title}
             </h3>
 
-            <p class="text-zinc-400 md:text-lg mb-4">
-                {summary}
-            </p>
-
+            {#if summary}
+                <p class="text-zinc-400 md:text-lg mb-4">
+                    {summary}
+                </p>
+            {/if}
         </a>
     </div>
-
 </article>
