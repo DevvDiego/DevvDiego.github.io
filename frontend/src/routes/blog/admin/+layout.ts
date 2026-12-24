@@ -1,42 +1,67 @@
-import { redirect } from '@sveltejs/kit';
-import { config } from '$lib/config';
-
+import { isRedirect, redirect } from '@sveltejs/kit';
 import type { LayoutLoad } from './$types';
+import { config } from '$lib/config';
 import { api, ApiError } from '$lib/services/ApiService';
 
-export const ssr = false; // Disable ssr for this layout
-export const load: LayoutLoad = async ({ fetch }) => {    
-    
-    const token = sessionStorage.getItem("blog_jwt");
-    if (!token) throw redirect(307, '/');
-    
+interface AuthUser {
+    id: number;
+    name: string;
+    email: string;
+}
+
+const TOKEN_KEY = 'blog_jwt';
+
+export const ssr = false; // sessionStorage solo existe en el navegador
+
+function authConfig(token: string) {
+    return {
+        headers: { Authorization: `Bearer ${token}` }
+    };
+}
+
+export const load: LayoutLoad = async ({ fetch }) => {
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    if (!token) {
+        throw redirect(307, '/');
+    }
+
     try {
         api.setFetch(fetch);
-        const result = await api.post(`${config.API}/admin/verify`, "", {
-            "Authorization": `Bearer ${token}`
-        });
-        
-        if (!result.success) throw new Error('Invalid token');
-        
-        return { authenticated: true };
-    
-    } catch(err) {
-        
-        if(err instanceof ApiError){
-            
-            if(err.status == 401 || err.status == 403){
-                sessionStorage.removeItem("blog_jwt");
-                throw redirect(307, '/');
+        const res = await api.post<AuthUser>(
+            `${config.API}/user`,
+            undefined,
+            authConfig(token)
+        );
 
-            }
-        
+        const user = res.data ?? (res as unknown as { user?: AuthUser }).user;
+        if (!user) {
+            throw new ApiError(401, 'Usuario no válido');
         }
 
-        if(err instanceof Error){
-            // Oher API or network errors, these dont delete the token
-            console.error('Error when fetching: ', err);
+        return {
+            authenticated: true,
+            user
+        };
     
+    } catch (err) {
+
+        if (isRedirect(err)) {
+            throw err;
         }
-        
+
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+            sessionStorage.removeItem(TOKEN_KEY);
+            throw redirect(307, '/');
+        }
+
+        if (err instanceof Error) {
+            console.error('Error verifying admin token:', err);
+        }
+
+        // Si hubo un error de red/500
+        return {
+            authenticated: false,
+            user: null
+        };
     }
 };
