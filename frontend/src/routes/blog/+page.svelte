@@ -9,7 +9,7 @@
         try {
 
             const response = await api.get(
-                `${config.API}/blog`
+                `${config.API}/posts`
             );
 
             return response.data as ManyPosts;

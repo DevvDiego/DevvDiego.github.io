@@ -111,9 +111,11 @@ export interface ClassProp {
 
 
 export type ContentBlock =
-    | { type: "paragraph"; text: string }
-    | { type: "subtitle"; text: string }
-    | { type: "tip"; text: string };
+    | { type: 'paragraph'; text: string }
+    | { type: 'subtitle'; text: string }
+    | { type: 'tip'; text: string }
+    | { type: 'code'; code: string; language?: string }
+    | { type: 'markdown'; content: string };
 
 export interface Post {
     id: number;
