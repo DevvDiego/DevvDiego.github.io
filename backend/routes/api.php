@@ -29,7 +29,7 @@ Route::post('/deploy-migrations', function (Request $request) {
     ]);
 });
 
-Route::get('/user', function (Request $request) {
+Route::post('/user', function (Request $request) {
     $user = $request->user();
     $token = $user?->currentAccessToken();
 
