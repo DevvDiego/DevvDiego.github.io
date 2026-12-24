@@ -1,146 +1,125 @@
-/* import type { ApiResponse } from "$lib/types"; */
+export interface ApiResponse<T = unknown> {
+    status: "success" | "error" | string;
+    message?: string;
+    data?: T;
+}
 
-import type { ApiResponse } from "$lib/types";
+export class ApiError extends Error {
+    constructor(
+        public readonly status: number,
+        message: string,
+        public readonly payload?: unknown
+    ) {
+        super(message);
+        this.name = "ApiError";
+    }
+}
+
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+interface RequestOptions {
+    headers?: HeadersInit;
+    params?: Record<string, string | number | boolean | undefined>;
+    body?: unknown;
+    fetch?: typeof fetch;
+}
 
 class ApiService {
+    private customFetch: typeof fetch = fetch;
+    private defaultHeaders: Record<string, string> = {
+        Accept: "application/json",
+    };
 
-    customFetch = fetch; //native fetch that can be changed to sv custom fetch
-
-    baseHeaders = { "Content-Type": "application/json" };
-
-    // utility to inject the sveltekit custom fetch
-    setFetch(fetchFunction: typeof fetch) {
-        this.customFetch = fetchFunction;
+    /** Inyecta el fetch de SvelteKit en load functions si hace falta */
+    setFetch(fetchFn: typeof fetch) {
+        this.customFetch = fetchFn;
     }
 
+    async request<T = unknown>(
+        method: HttpMethod,
+        endpoint: string | URL,
+        { headers, params, body, fetch: fetchOverride }: RequestOptions = {}
+    ): Promise<ApiResponse<T>> {
+        const url = this.buildUrl(endpoint, params);
+        const fetcher = fetchOverride ?? this.customFetch;
 
-    async request(
-        method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
-        endpoint: RequestInfo | URL, 
-        options: {
-            headers?: HeadersInit;
-            body?: any; // Para POST, PUT, PATCH
-            // params?: Record<string, string>; // Para query params
-        } = {}
-    ){
-        
-        const fetch_options: RequestInit = {
-            method: method, 
-            headers: {
-                ...this.baseHeaders,
-                ...options.headers
-            }
-        };
+        const isFormData = body instanceof FormData;
+        const requestHeaders = new Headers({
+            ...this.defaultHeaders,
+            ...(isFormData ? {} : { "Content-Type": "application/json" }),
+            ...headers,
+        });
 
-        if(options.body){
-            fetch_options.body = options.body;
-        }
-
+        let response: Response;
         try {
-            const response = await this.customFetch(endpoint, fetch_options);
-            const status = response.status;
-            let responseData: ApiResponse;
-            
-            try {
-                responseData = await response.json();
+            response = await fetcher(url, {
+                method,
+                headers: requestHeaders,
+                body: body === undefined
+                    ? undefined
+                    : isFormData
+                        ? body
+                        : JSON.stringify(body),
+            });
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : "Connection failed";
+            throw new ApiError(0, `Network error: ${msg}`);
+        }
 
-            } catch {
-                // not valid json
-                responseData = {
-                    success: false,
-                    message: `Invalid JSON response (status: ${status})`,
-                    data: null
-                };
+        const payload = await this.parseJsonSafe(response);
 
+        if (!response.ok) {
+            const message =
+                (payload as ApiResponse)?.message ||
+                response.statusText ||
+                `HTTP error ${response.status}`;
+            throw new ApiError(response.status, message, payload);
+        }
+
+        return (payload ?? { status: "success" }) as ApiResponse<T>;
+    }
+
+    get<T = unknown>(endpoint: string | URL, options?: Omit<RequestOptions, "body">) {
+        return this.request<T>("GET", endpoint, options);
+    }
+
+    post<T = unknown>(endpoint: string | URL, body?: unknown, options?: Omit<RequestOptions, "body">) {
+        return this.request<T>("POST", endpoint, { ...options, body });
+    }
+
+    put<T = unknown>(endpoint: string | URL, body?: unknown, options?: Omit<RequestOptions, "body">) {
+        return this.request<T>("PUT", endpoint, { ...options, body });
+    }
+
+    patch<T = unknown>(endpoint: string | URL, body?: unknown, options?: Omit<RequestOptions, "body">) {
+        return this.request<T>("PATCH", endpoint, { ...options, body });
+    }
+
+    delete<T = unknown>(endpoint: string | URL, options?: Omit<RequestOptions, "body">) {
+        return this.request<T>("DELETE", endpoint, options);
+    }
+
+    private buildUrl(endpoint: string | URL, params?: RequestOptions["params"]): string {
+        const url = new URL(endpoint.toString());
+        if (!params) return url.toString();
+
+        for (const [key, value] of Object.entries(params)) {
+            if (value !== undefined) {
+                url.searchParams.set(key, String(value));
             }
+        }
+        return url.toString();
+    }
 
-            const enhancedResponse = {
-                ...responseData,
-                status: status,
-                ok: response.ok && responseData.success, // Combinado
-                isSuccess: responseData.success === true,
-                isError: responseData.success === false,
-                isServerError: status >= 500,
-                isClientError: status >= 400 && status < 500
-            };
-
-            if (status >= 500) {
-                throw new ApiError(
-                    status, 
-                    `Server error: ${responseData.message || 'Internal server error'}`,
-                    /* enhancedResponse // Pasamos la respuesta completa */
-                );
-            }
-
-            return enhancedResponse;
-
-        } catch (error) {
-            /*
-                Here we capture network or the ApiError thrown earlier
-                and any other error
-            */
-
-            if (error instanceof ApiError) {
-                throw error;
-            }
-            
-
-            throw new ApiError(
-                0, // 0 indica error de red
-                `Network error: ${error instanceof Error ? error.message : 'Connection failed'}`,
-                //añadir datos extra si es err de red? No creo
-                /* {
-                    success: false,
-                    message: 'Network error',
-                    data: null,
-                    status: 0,
-                    ok: false,
-                    isSuccess: false,
-                    isError: true,
-                    isServerError: false,
-                    isClientError: false
-                } */
-            );
+    private async parseJsonSafe(response: Response): Promise<unknown> {
+        const text = await response.text();
+        if (!text) return null;
+        try {
+            return JSON.parse(text);
+        } catch {
+            return { status: "error", message: "Invalid JSON response" };
         }
     }
-
-
-
-    async get(endpoint: RequestInfo | URL, headers: HeadersInit = {}){
-
-        return this.request("GET", endpoint, {headers: headers});
-        
-    }
-
-
-
-    async post(endpoint: RequestInfo | URL, body_data: BodyInit = "", headers: HeadersInit = {}){
-
-        return this.request(
-            "POST", endpoint, {headers: headers, body: body_data}
-        );
-
-    }
-
-    
-
-    async patch(endpoint: RequestInfo | URL, body_data: BodyInit, headers: HeadersInit){
-
-        return this.request(
-            "PATCH", endpoint, {headers: headers, body: body_data}
-        );
-
-    }
-
-
 }
 
-
-export class ApiError extends Error{
-    constructor(public status: number, message: string) {
-        super(message);
-    }
-}
-
-
-export const api = new ApiService(); // UNICA instancia exportada
+export const api = new ApiService();
