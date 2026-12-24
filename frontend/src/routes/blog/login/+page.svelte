@@ -2,28 +2,53 @@
     import type { FetchStatus } from "$lib/types";
 
     import Input from "$lib/components/composed/form/Input.svelte";
+    import Status from "$lib/components/base/Status.svelte";
     import { config } from "$lib/config";
     import { api, ApiError } from "$lib/services/ApiService";
-    import Status from "$lib/components/base/Status.svelte";
 
-    let loginData = $state({
-        //add another field? email?
+    interface LoginPayload {
+        email: string;
+        password: string;
+    }
+
+    interface TokenPayload {
+        access_token: string;
+        expires_at: number | null;
+        token_type: string;
+    }
+
+    interface LoginResponse {
+        status: "success" | "error";
+        message?: string;
+        token?: TokenPayload;
+        user?: {
+            id: number;
+            name: string;
+            email: string;
+            created_at: number;
+        };
+    }
+
+    const TOKEN_KEY = "blog_jwt";
+
+    let loginData = $state<LoginPayload>({
+        email: "",
         password: ""
     });
 
-    let details: string = $state("");
-    let status: FetchStatus = $state({
+    let details = $state("");
+    let status = $state<FetchStatus>({
         success: false,
         error: false,
         loading: false
     });
 
-    function resetFormStatusDiv(){
+    function resetFormStatusDiv() {
         status.error = false;
         status.success = false;
     }
 
-    function resetLoginData(){
+    function resetLoginData() {
         loginData.password = "";
     }
 
@@ -34,88 +59,93 @@
 
         try {
 
-            const res = await api.post(
-                `${config.API}/login`, 
-                JSON.stringify(loginData)
-            );
+            const res = (await api.post(
+                `${config.API}/login`,
+                loginData
+            )) as unknown as LoginResponse;
 
-            details = res.message;
+            const tokenPayload = res.token;
+            const accessToken = tokenPayload?.access_token;
 
-            res.success ? status.success = true : status.error = true
-
-            if(res.success){
-                sessionStorage.setItem("blog_jwt", res.data.token);
+            if (res.status === "error" || !accessToken) {
+                sessionStorage.removeItem(TOKEN_KEY);
+                status.error = true;
+                details = res.message ?? "No se recibió el token de autenticación.";
+                return;
             }
-   
-            if(!res.success){
-                sessionStorage.removeItem("blog_jwt");
+
+            sessionStorage.setItem(TOKEN_KEY, accessToken);
+            if (tokenPayload?.expires_at) {
+                sessionStorage.setItem("blog_jwt_exp", String(tokenPayload.expires_at));
             }
+
+            status.success = true;
+            details = res.message ?? "Sesión iniciada.";
 
         } catch (err) {
 
-            sessionStorage.removeItem("blog_jwt") //if anything fails, remove the previous token
+            sessionStorage.removeItem(TOKEN_KEY);
             status.error = true;
-            
+
             if (err instanceof ApiError) {
-                console.error(err.message);
+                console.error("Login API error:", err.status, err.message);
                 details = err.message;
 
-            }else if (err instanceof Error){                
-                console.error('Error enviando formulario:', err);
+            } else if (err instanceof Error) {
+                console.error("Error enviando formulario:", err);
                 details = err.message;
 
-            }else{
-                console.error("Unknown error captured during post loading: ", err);
-                details = "An error ocurred";
+            } else {
+                console.error("Unknown error captured during login:", err);
+                details = "An error occurred";
+
             }
-            
+
         } finally {
             resetLoginData();
             status.loading = false;
 
         }
     }
-
-
 </script>
 
-
 <main class="container py-24 mx-auto p-4 max-w-4xl">
-
     <form onsubmit={sendForm} class="space-y-6">
-
-        <Status 
+        <Status
             error={status.error}
             success={status.success}
             {details}
             onclick={resetFormStatusDiv}
         />
-        
+
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-
-            <!-- <div class="space-y-2">
-
-                <Input 
-                    type="text" id="title" label="Title" placeholder=""
-                    bind:value={loginData.title} isRequired={true} >
-                </Input>
-
-            </div> -->
+            <div class="space-y-2">
+                <Input
+                    type="email"
+                    id="email"
+                    label="Email"
+                    placeholder="Email"
+                    bind:value={loginData.email}
+                    isRequired={true}
+                />
+            </div>
 
             <div class="space-y-2">
-
-                <Input 
-                    type="password" id="password" label="Password" placeholder="Password"
-                    bind:value={loginData.password} isRequired={true} >
-                </Input>
-
+                <Input
+                    type="password"
+                    id="password"
+                    label="Password"
+                    placeholder="Password"
+                    bind:value={loginData.password}
+                    isRequired={true}
+                />
             </div>
         </div>
 
-
         <div class="flex gap-4 pt-4">
             <button
-                type="submit" disabled={status.loading}
+                type="submit"
+                disabled={status.loading}
                 class="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
                 {#if status.loading}
@@ -131,8 +161,5 @@
                 {/if}
             </button>
         </div>
-
-
     </form>
-
 </main>
