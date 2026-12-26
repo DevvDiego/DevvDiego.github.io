@@ -2,124 +2,115 @@
     import Input from "$lib/components/composed/form/Input.svelte";
     import Select from "$lib/components/composed/form/Select.svelte";
     import Textarea from "$lib/components/composed/form/Textarea.svelte";
-    /* import BlogPost from "$lib/components/composed/BlogPost.svelte"; */
     import ContentCreator from "$lib/components/composed/ContentCreator.svelte";
-    
-    import { config } from "$lib/config";
-    import type { FetchStatus, Post } from "$lib/types";
-    import { error } from "@sveltejs/kit";
 
+    import { config } from "$lib/config";
+    import { api, ApiError } from "$lib/services/ApiService";
+    import type { FetchStatus, Post } from "$lib/types";
 
     let { data } = $props();
-    
-    // simmilar data model as the API
-    // difference from create page, we get the post from a load func
-    // and already display it here
-    let newPostData: Post = $state({
-        ...data.post // we only need the initial value (the fetched from the api)
-    });
-
-    let current_post_slug: string = data.current_post_slug;
-    
-    let errorDetails: string = $state("No details");
-    let status: FetchStatus = $state({
-        success: false,
-        error: false,
-        loading: false
-    });
 
 
-    const resetPostData = () => {
-        newPostData = {
-            title: "",
-            slug: "",
-            technology: "", 
-            date: "", 
-            read_time_estimation: 0,
-            author_name: "Diego Varela", 
-            author_degree: "Systems Engineer",
-            summary: "",
-            content: [],
-            conclusion: "",
-            tags: "",
+    const toDateInput = (v: unknown) => (v ? String(v).slice(0, 10) : "");
+
+
+    const normalizeTags = (tags: Post["tags"]) =>
+        Array.isArray(tags) ? tags.join(", ") : (tags ?? "");
+
+
+    const parseTags = (text: string) =>
+        text.split(",").map((t) => t.trim()).filter(Boolean);
+
+
+    function formatApiError(err: unknown): string {
+        if (err instanceof ApiError) {
+            const payload = err.payload as { errors?: unknown } | undefined;
+            const details = payload?.errors ? ` — ${JSON.stringify(payload.errors)}` : "";
+            return `${err.status}: ${err.message}${details}`;
+        }
+        if (err instanceof Error) return err.message;
+        return "Error desconocido al editar el post.";
+    }
+
+
+    function hydratePost(source: Post) {
+        postData = { ...source, date: toDateInput(source.date) as Post["date"] };
+        tagsInput = normalizeTags(source.tags);
+    }
+
+
+    function resetPostData() {
+        postData = {
+            ...data.post,
+            date: toDateInput(data.post?.date) as unknown as Post["date"],
         };
-    } 
-
-    function formatDate(){
-        let current = new Date(newPostData.date);
-
-        // insert current time
-        let DateAndTime = new Date(current);
-
-        DateAndTime.setHours(
-            current.getHours(),
-            current.getMinutes(),
-            current.getSeconds()
-        );
-
-        newPostData.date = DateAndTime;
-        /* return DateAndTime; */
-
-        // read the date like this
-        /* const opciones = { year: 'numeric', month: 'long', day: 'numeric' }; */
-        /* return date.toLocaleDateString('es-ES', opciones); */
-
+        tagsInput = normalizeTags(data.post?.tags);
     }
 
-    // Función para generar slug automáticamente desde el título
+
     function generateSlug() {
-        if (!newPostData.title) return;
-        newPostData.slug = newPostData.title
+        if (!postData.title) return;
+        postData.slug = postData.title
             .toLowerCase()
-            .replace(/[^\w ]+/g, '')
-            .replace(/ +/g, '-');
+            .replace(/[^\w ]+/g, "")
+            .replace(/ +/g, "-");
     }
+
+
+
+    let postData: Post = $state({} as Post);
+    let tagsInput = $state("");
+    let currentPostSlug = $state(data.current_post_slug as string);
+    hydratePost(data.post);
+
+    let errorDetails = $state("No details");
+    let status: FetchStatus = $state({ success: false, error: false, loading: false });
 
     async function sendForm(event: SubmitEvent) {
         event.preventDefault();
-        status.loading = true;
+        status = { loading: true, error: false, success: false };
+
+        const token = sessionStorage.getItem("blog_jwt");
+        if (!token) {
+            status = { loading: false, error: true, success: false };
+            errorDetails = "Not authorized.";
+            return;
+        }
+
+        const payload = {
+            title: postData.title,
+            slug: postData.slug,
+            technology: postData.technology,
+            date: postData.date,
+            read_time: Number(postData.read_time) || 1,
+            author: postData.author,
+            summary: postData.summary,
+            content: postData.content,
+            conclusion: postData.conclusion,
+            tags: parseTags(tagsInput),
+        };
 
         try {
-            
-            let stored_token = sessionStorage.getItem("blog_jwt");
-            if( stored_token === null ){ error(401, "Not authorized"); } // keep error, or redirect straight to home???
 
-            const fetch_options: RequestInit = {
-                method: "PATCH", 
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${stored_token}`
-                },
-                body: JSON.stringify(newPostData)
-            };
+            const res = await api.patch<Post>(
+                `${config.API}/posts/${currentPostSlug}`,
+                payload,
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
 
-            const response = await fetch(`${config.API}/admin/blog/post/${current_post_slug}`, fetch_options);
-
-            if (!response.ok) {
-                const errorText = await response.text();
-                errorDetails = errorText;
-                throw new Error(`Error ${response.status}: ${errorText}`);
-                
+            if (res.data) {
+                hydratePost(res.data);
+                currentPostSlug = res.data.slug ?? postData.slug;
             }
 
-            status.success = true;
-            resetPostData();
+            status = { loading: false, error: false, success: true };
 
         } catch (err) {
-
-            if (err instanceof Error){
-                console.error('Error enviando formulario:', err);
-
-            }else{
-                console.error("Unknown error captured during post loading: ", err);
-
-            }
-
-        } finally {
-            status.loading = false;
-
+            errorDetails = formatApiError(err);
+            status = { loading: false, error: true, success: false };
+            console.error("Error editando post:", err);
         }
-    }    
+    }
 </script>
 
 <svelte:head>
@@ -166,7 +157,7 @@
 
                 <Input 
                     type="text" id="title" label="Title" placeholder="Post title"
-                    bind:value={newPostData.title} oninput={generateSlug} isRequired={true} >
+                    bind:value={postData.title} oninput={generateSlug} isRequired={true} >
                 </Input>
 
             </div>
@@ -175,7 +166,7 @@
 
                 <Input 
                     type="text" id="slug" label="Slug" placeholder="slug-for-the-post"
-                    bind:value={newPostData.slug} isRequired={true} >
+                    bind:value={postData.slug} isRequired={true} >
                 </Input>
 
             </div>
@@ -186,7 +177,7 @@
 
                 <Input 
                     type="date" id="date" label="Date" placeholder="DD-MM-YYYY"
-                    bind:value={newPostData.date} isRequired={true} >
+                    bind:value={postData.date} isRequired={true} >
                 </Input>
 
             </div>
@@ -194,8 +185,8 @@
             <div class="space-y-2">
 
                 <Select 
-                    id="read_time_estimation" label="Tiempo de lectura" 
-                    bind:value={newPostData.read_time_estimation}
+                    id="read_time" label="Tiempo de lectura" 
+                    bind:value={postData.read_time}
                 >
                     <option value="">Seleccionar un tiempo</option>
                     <option value="1">1 min</option>
@@ -232,7 +223,7 @@
             <div class="space-y-2">
 
                 <Input 
-                    type="text" label="Etiquetas (separados por comas)" id="tags" bind:value={newPostData.tags} 
+                    type="text" label="Etiquetas (separados por comas)" id="tags" bind:value={tagsInput} 
                     placeholder="svelte, javascript, webdev"
                 >
                 </Input>
@@ -244,20 +235,20 @@
 
             <Textarea 
                 id="summary" label="Resumen"
-                bind:value={newPostData.summary}
+                bind:value={postData.summary}
             ></Textarea>
 
         </div>
 
         <div class="space-y-2">
-            <ContentCreator bind:postContent={newPostData.content} label="Content *" />
+            <ContentCreator bind:postContent={postData.content} label="Content *" />
         </div>
 
         <div class="space-y-2">
 
             <Textarea 
                 id="conclusion" label="Conclusion"
-                bind:value={newPostData.conclusion}
+                bind:value={postData.conclusion}
             ></Textarea>
 
         </div>
