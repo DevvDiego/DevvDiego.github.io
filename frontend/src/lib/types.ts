@@ -54,7 +54,7 @@ export interface SelectProps {
 
 
 export interface TextareaProps {
-    value: string,
+    value: string | null,
     id: string,
     label: string,
     rows?: number,
