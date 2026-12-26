@@ -16,7 +16,7 @@ export interface IconProps {
 
 
 export interface LabelProps {
-    id: string,
+    id?: string,
     class?: string
     children: any
 }
@@ -44,8 +44,8 @@ export interface InputProps {
 
 export interface SelectProps {
     value: string | number,
-    id: string,
-    label: string,
+    id?: string,
+    label?: string,
     isRequired?: boolean,
     isDisabled?: boolean,
     class?: string,
